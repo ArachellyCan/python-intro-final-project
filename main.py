@@ -18,15 +18,57 @@ HEADERS = {"Authorization": f"Bearer {API_KEY}"}
 API_URL = ("https://api.restcountries.com/countries/v5"
            "?response_fields=names.common,capitals,region,population")
 
-def fetch_data():
-    """Fetch data from the API. Returns the raw JSON response, or an empty list on failure."""
+
+def fetch_data(limit=100, offset=0):
+    """Fetch ONE page of countries. Returns the raw JSON, or [] on failure."""
     try:
-        response = requests.get(API_URL, headers=HEADERS)
+        # params adds ?limit=...&offset=... to the web address for me
+        # limit  -> how many countries I want in this page (100 is the max)
+        # offset -> how many countries to skip (0 = start at the beginning)
+        response = requests.get(
+            API_URL,
+            headers=HEADERS,
+            params={"limit": limit, "offset": offset},
+        )
         response.raise_for_status()
         return response.json()
     except requests.exceptions.RequestException as e:
         print(f"Error: could not fetch data. {e}")
         return []
+
+    
+def fetch_all_countries():
+    """Fetch EVERY page of countries. Returns one combined answer, or [] on failure."""
+
+    # This list collects the countries from all the pages
+    all_countries = []
+
+    # offset starts at 0 (the first page), page_size is how many per page
+    offset = 0
+    page_size = 100
+
+    while True:
+        # Ask fetch_data for ONE page, starting at this offset
+        page = fetch_data(limit=page_size, offset=offset)
+
+        # If that page failed, fetch_data returned [], so stop here
+        if not page:
+            return []
+
+        # Add this page's countries to the big list
+        all_countries.extend(page["data"]["objects"])
+
+        # meta "more" says whether another page is waiting
+        # If it is not True, we have everything, so leave the loop
+        if not page["data"]["meta"].get("more", False):
+            break
+
+        # Otherwise, skip ahead to the next page (0 -> 100 -> 200)
+        offset += page_size
+
+    # Hand back all countries in the SAME shape as one page,
+    # so process_data() keeps working without any change
+    return {"data": {"objects": all_countries}}
 
 
 def process_data(data):
@@ -81,17 +123,47 @@ def display_results(results):
         print(f"Population: {country['population']:,}")
         print("-" * 30)
 
+def find_country(records, name):
+    """Look for one country by name. Returns its dictionary, or None."""
+
+    # Loop over the clean list, one country at a time
+    for country in records:
+
+        # .lower() makes both names lowercase,
+        # so "canada", "Canada" and "CANADA" all match
+        if country["name"].lower() == name.lower():
+            return country
+            # Found it. Hand back this country and stop looking.
+
+    # The loop ended without a match, so return None ("nothing found")
+    return None        
+
 def main():
-    data = fetch_data()
+    data = fetch_all_countries()
     if not data:
         return
 
-    # TEMPORARY test: what else is in the response?
-    # 1. First create records by cleaning the raw data
+      
+    # Clean the raw data into a list of dictionaries
     records = process_data(data)
 
-    # 2. Then print the first 3 (TEMPORARY test)
-    display_results(records[ :3])
+    # input() shows the question and waits for the user to type an answer
+    # .strip() removes extra spaces before or after what they typed
+    name = input("Enter a country name: ").strip()
 
+    # If the user just pressed Enter without typing anything
+    if not name:
+        print("You did not type anything. Please try again.")
+        return
+
+    # Ask the lookup worker to search for the name they typed
+    country = find_country(records, name)
+
+    # find_country returns None when there is no match
+    if country is None:
+        print(f"No country found with the name '{name}'.")
+    else:
+        # display_results expects a LIST, so we wrap the one country in [ ]
+        display_results([country])
 if __name__ == "__main__":
     main()
