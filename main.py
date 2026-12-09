@@ -66,8 +66,20 @@ def process_data(data):
 
 def display_results(results):
     """Print results to the terminal in a readable format."""
-    pass
+    
+    # If the list is empty, tell the user instead of printing nothing
+    if not results:
+        print("No countries to show.")
+        return
 
+    # Loop over the list, one country dictionary at a time
+    for country in results:
+        # :, adds commas to big numbers (244236 -> 244,236)
+        print(f"Country:    {country['name']}")
+        print(f"Capital:    {country['capital']}")
+        print(f"Region:     {country['region']}")
+        print(f"Population: {country['population']:,}")
+        print("-" * 30)
 
 def main():
     data = fetch_data()
@@ -79,9 +91,7 @@ def main():
     records = process_data(data)
 
     # 2. Then print the first 3 (TEMPORARY test)
-    print(records[:3])
-
-    display_results(records)
+    display_results(records[ :3])
 
 if __name__ == "__main__":
     main()
